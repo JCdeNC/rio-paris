@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; worker-src 'self'; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Rio–Paris</title>
 <base target="_blank">
-<!-- Pas de manifeste : l'iPhone garde alors l'adresse complète, avec la clé, sur l'écran d'accueil. -->
+<!-- Manifeste volontairement sans start_url : l'icône garde ainsi l'adresse complète, avec la clé. -->
+<link rel="manifest" href="app.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rio–Paris">
@@ -92,8 +93,7 @@ input[type=date]{width:100%;min-height:50px;border-radius:14px;border:1px solid 
 .inter::after{content:"";flex:none;width:52px;height:32px;border-radius:99px;background:radial-gradient(circle at 16px 50%,#fff 12px,transparent 12.5px) var(--trait);transition:background .2s}
 .inter[aria-checked=true]::after{background:radial-gradient(circle at 36px 50%,#fff 12px,transparent 12.5px) var(--accent)}
 
-.etapes{margin:0;padding:0 0 0 24px}.etapes li+li{margin-top:16px}.etapes li::marker{font-family:"Bagel Fat One",sans-serif;color:var(--accent)}.etapes a{color:var(--accent);font-weight:700}
-.code{display:flex;gap:8px;margin-top:10px}.code input{flex:1;border:0;border-radius:14px;background:var(--puce);padding:0 12px;min-height:46px;font-size:16px;font-weight:600}.code button{background:#ffd21f;color:var(--prune);border-radius:14px;padding:0 16px;font-weight:700}
+.coller{min-height:50px;width:min(100%,340px);border-radius:14px;border:0;background:var(--carte);padding:0 14px;font-size:16px}
 
 nav{position:fixed;inset:auto 0 0;display:flex;justify-content:center;padding:0 14px calc(14px + env(safe-area-inset-bottom));pointer-events:none}
 nav div{pointer-events:auto;display:flex;width:100%;max-width:440px;background:var(--barre);border-radius:26px;padding:6px;box-shadow:0 8px 26px #3b0a4759}
@@ -106,7 +106,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;st
 </style>
 </head>
 <body>
-<div id="attente"><p class="sous" id="att-txt">Chargement des prix…</p><button class="btn vert" id="att-re" hidden>Réessayer</button></div>
+<div id="attente"><p class="sous" id="att-txt">Chargement des prix…</p><input class="coller" id="att-lien" hidden aria-label="Lien de l'application" placeholder="https://…" autocomplete="off"><button class="btn vert" id="att-re" hidden>Réessayer</button></div>
 <main id="app" hidden>
 
 <div id="e-vol">
@@ -143,9 +143,10 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;st
 <div id="e-reglages" class="ecran" hidden><h1 class="titre">Ma veille</h1><p class="sous" id="r-sous"></p>
   <section class="carte"><button class="inter" role="switch" id="r-actif"><span>Surveiller les prix<i>Un relevé toutes les 3 heures</i></span></button></section>
   <section><h2>Notifications iPhone</h2><div class="carte">
-    <ol class="etapes"><li>Installe l'app gratuite <a href="https://apps.apple.com/app/ntfy/id1625396347">ntfy</a> et accepte les notifications.</li>
-    <li>Dans ntfy, touche <b>+</b> et colle ton code secret :<div class="code"><input id="p-code" readonly aria-label="Code secret"><button id="p-copie">Copier</button></div></li>
-    <li>Vérifie que ça sonne :<button class="btn vert" id="p-essai" style="margin-top:10px">M'envoyer un essai</button></li></ol></div></section>
+    <p class="vide-msg" id="p-txt"></p>
+    <button class="btn vert" id="p-actif" hidden style="margin-top:14px">Activer les notifications</button>
+    <button class="btn vert" id="p-essai" hidden style="margin-top:14px">M'envoyer un essai</button>
+  </div></section>
   <section><h2>M'alerter sous…</h2><div class="carte">
     <div class="champ"><label for="r-eco">Économie <output id="o-eco"></output></label><input type="range" id="r-eco" min="2500" max="9000" step="100"></div>
     <div class="champ"><label for="r-biz">Business <output id="o-biz"></output></label><input type="range" id="r-biz" min="5000" max="25000" step="250"></div>
@@ -248,7 +249,7 @@ function reglages(){
   R={souplesse:D.souplesse,escales:D.escales,pax:D.pax,actif:D.marche};
   for(const k of['eco','biz']){const i=$('r-'+k);if(D.seuil[k]>+i.max)i.max=D.seuil[k];if(D.seuil[k]<+i.min)i.min=D.seuil[k];i.value=D.seuil[k];$('o-'+k).textContent=rs(i.value)}
   $('r-aller').value=D.aller;$('r-retour').value=D.retour;puces();
-  $('p-code').value=D.push;
+  pushEtat();
   $('r-sous').textContent=`${D.reste} vérifications gratuites encore disponibles ce mois-ci.`;
 }
 function puces(){
@@ -278,18 +279,44 @@ $('r-ok').onclick=async()=>{
   catch(e){toast(String(e.message||e).replace(/^\w*Error: /,''))}
   b.disabled=false;b.textContent='Enregistrer';
 };
-$('p-copie').onclick=async()=>{const i=$('p-code');i.focus();i.setSelectionRange(0,99);let ok=false;try{ok=document.execCommand('copy')}catch(e){}if(!ok)try{await navigator.clipboard.writeText(i.value);ok=true}catch(e){}toast(ok?'Code copié. Colle-le dans ntfy.':'Garde le doigt sur le code pour le copier.')};
-$('p-essai').onclick=async()=>{const b=$('p-essai');b.disabled=true;try{await serveur('essai');toast('Envoyé ! Regarde ton iPhone.')}catch(e){toast('L’essai n’est pas parti. Réessaie dans un moment.')}b.disabled=false};
+// Notifications : possibles sur iPhone seulement quand l'app est ouverte depuis l'écran d'accueil.
+const enApp=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,pushOk='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const sw='serviceWorker'in navigator?navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
+let abo=null;
+async function pushEtat(){
+  const g=pushOk?await sw:null;abo=g?await g.pushManager.getSubscription().catch(()=>null):null;
+  const oui=!!abo&&Notification.permission==='granted';
+  $('p-actif').hidden=!g||oui;$('p-essai').hidden=!oui;
+  $('p-txt').textContent=oui?'Activées sur ce téléphone. Chaque bonne affaire sonne ici, et arrive aussi par e-mail.'
+    :!g?(enApp?'Ce téléphone ne permet pas les notifications. Tes alertes arrivent par e-mail.':'Ajoute d’abord l’app à ton écran d’accueil : dans Safari, Partager › Sur l’écran d’accueil. Ouvre-la ensuite avec son icône et reviens ici.')
+    :Notification.permission==='denied'?'Elles sont bloquées. Sur l’iPhone : Réglages › Notifications › Rio–Paris › Autoriser.':'Ton téléphone sonne dès qu’un bon prix apparaît, même app fermée.';
+}
+const octets=b=>Uint8Array.from(atob(b.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+$('p-actif').onclick=async()=>{
+  const b=$('p-actif');b.disabled=true;
+  try{
+    if(await Notification.requestPermission()==='granted'){
+      const g=await sw;abo=await g.pushManager.getSubscription()||await g.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:octets(D.vapid)});
+      await serveur('abonner',abo.endpoint);ecris('rp-abo',abo.endpoint);toast('Notifications activées. Envoie-toi un essai.');
+    }
+  }catch(e){if(abo)await abo.unsubscribe().catch(()=>{});toast('L’activation n’a pas marché. Réessaie dans un moment.')}
+  b.disabled=false;pushEtat();
+};
+// L'adresse de notification peut changer avec le temps : on la renvoie si c'est le cas.
+async function pushSuivi(){const g=pushOk&&await sw;if(!g)return;const a=await g.pushManager.getSubscription();if(a&&a.endpoint!==lis('rp-abo')){await serveur('abonner',a.endpoint);ecris('rp-abo',a.endpoint)}}
+$('p-essai').onclick=async()=>{const b=$('p-essai');b.disabled=true;try{await serveur('essai');toast('Envoyé ! Regarde ton iPhone.')}catch(e){toast(e.message)}b.disabled=false};
 async function charge(){D=await serveur('donnees');ecris('rp-donnees',JSON.stringify(D));if($('e-reglages').hidden)dessine()}
-function ouvre(){if($('app').hidden){$('attente').hidden=true;$('app').hidden=$('nav').hidden=false;va('vol')}}
+function ouvre(){if($('app').hidden){$('attente').hidden=true;$('app').hidden=$('nav').hidden=false;va(/[?&]alertes=1/.test(location.search)?'alertes':'vol')}}
 async function demarre(){
-  if(!acces){$('att-txt').textContent='Ouvre l’application avec le lien reçu par e-mail.';return}
+  if(!acces){$('att-txt').textContent='Colle ici le lien reçu par e-mail.';$('att-lien').hidden=false;return}
+  try{(await caches.open('rp')).put('acces',new Response(acces[1]+'.'+acces[2]))}catch(e){}
   $('att-re').hidden=true;$('att-txt').textContent='Chargement des prix…';
   // Les derniers prix connus s'affichent tout de suite, puis se mettent à jour.
   try{const m=JSON.parse(lis('rp-donnees'));if(m&&m.releves&&m.paires){D=m;ouvre()}}catch(e){}
   try{await charge();ouvre()}catch(e){if($('app').hidden){$('att-txt').textContent=e.message;$('att-re').hidden=false}else toast(e.message)}
 }
-$('att-re').onclick=demarre;demarre();
+$('att-lien').oninput=e=>{const m=FORME.exec(e.target.value.trim());if(!m)return;acces=m;ecris('rp-acces',m[1]+'.'+m[2]);history.replaceState(null,'','#'+m[1]+'.'+m[2]);e.target.hidden=true;demarre()};
+$('att-re').onclick=demarre;demarre().then(()=>{if(acces)pushSuivi().catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&acces&&D&&!occupe)charge().catch(()=>{})});
 </script>
 </body>
