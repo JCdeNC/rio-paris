@@ -54,6 +54,9 @@ main{max-width:560px;margin:0 auto;padding:0 0 112px}
 .prix small{font-size:.38em;margin-right:.18em;letter-spacing:0}
 .dit{font-size:18px;font-weight:600;margin:10px 0 0;text-wrap:balance}
 .vol{font-size:14px;margin:4px 0 0;font-weight:500}
+.af{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#ffffff80;border-radius:18px;padding:10px 16px;margin:14px 0 0;font-size:14px;font-weight:500}
+.af b{display:block;font-size:16px;font-weight:700}
+.af>span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .actions{display:flex;gap:10px;margin-top:18px}
 .btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:18px;font-weight:700;font-size:16px;text-decoration:none;padding:0 14px;text-align:center}
 .btn.plein{background:var(--prune);color:#ffd21f}
@@ -126,6 +129,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;st
     <p class="prix" id="v-prix"></p>
     <p class="dit" id="v-dit"></p>
     <p class="vol" id="v-vol"></p>
+    <div class="af" id="v-af" hidden></div>
     <div class="actions"><a class="btn plein" id="v-lien" hidden>Voir ce vol</a><button class="btn vide" id="verifier">Vérifier maintenant</button></div>
   </div>
   <div class="ecran">
@@ -179,6 +183,8 @@ const lien=u=>/^https:\/\/www\.google\.[a-z.]+\//.test(u)?u:'https://www.google.
 const quand=t=>{const m=Math.round((Date.now()-t)/6e4),h=new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),j=new Date(t);
   if(m<2)return'à l’instant';if(m<60)return`il y a ${m} min`;if(j.toDateString()===new Date().toDateString())return`aujourd’hui, ${h}`;return j.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+', '+h};
 const esca=e=>e?`${e} escale${e>1?'s':''}`:'direct';
+// Air France, relevé dans la même recherche. null = relevé d'avant cette mesure, 0 = aucun vol.
+const afl=x=>x.af?`<i>Air France ${rs(x.af)}</i>`:'';
 let D=null,C='eco',R={},occupe=false;
 
 // La clé vient du lien (#identifiant.clé). Elle reste sur ce téléphone et n'est envoyée qu'au script Google.
@@ -209,15 +215,17 @@ function dessine(){
   $('v-dit').textContent=!n?'Pas encore de prix. Lance une vérification.':n.p<=s?`C’est le moment : ${rs(s-n.p)} sous ton objectif.`:`Encore ${rs(n.p-s)} de trop pour ton objectif de ${rs(s)}.`;
   const ecart=n&&av?n.p-av.p:0;
   $('v-vol').textContent=n?`${n.cie} · ${esca(n.e)}${n.d?' · '+n.d:''}. ${ecart?(ecart<0?'En baisse de ':'En hausse de ')+rs(Math.abs(ecart))+', r':'R'}elevé ${quand(n.t)}.`:'';
+  $('v-af').hidden=!n||n.af==null;
+  if(n&&n.af!=null)$('v-af').innerHTML=n.af?`<span><b>Air France</b>${esca(n.afe)}${n.afd?' · '+esc(n.afd):''}</span><span><b>${rs(n.af)}</b>${n.af>n.p?rs(n.af-n.p)+' de plus':'le moins cher'}</span>`:'<span><b>Air France</b>aucun vol trouvé à ces dates</span>';
   $('v-lien').hidden=!n;if(n)$('v-lien').href=lien(n.l);
   courbe(exact,s);
   const vus=D.releves.filter(x=>x.c===C&&x.p>0).sort((a,b)=>b.t-a.t).slice(0,8);
-  $('releves').innerHTML=vus.map(x=>`<li><a class="rang" href="${esc(lien(x.l))}"><span><b>${esc(x.cie)}</b><i>${jj(x.a)} → ${jj(x.r)} · ${esca(x.e)}</i></span><span class="val">${rs(x.p)}<i>${quand(x.t)}</i></span></a></li>`).join('')||'<li class="rang"><span class="vide-msg">Aucun relevé dans cette classe pour l’instant.</span></li>';
+  $('releves').innerHTML=vus.map(x=>`<li><a class="rang" href="${esc(lien(x.l))}"><span><b>${esc(x.cie)}</b><i>${jj(x.a)} → ${jj(x.r)} · ${esca(x.e)}</i>${afl(x)}</span><span class="val">${rs(x.p)}<i>${quand(x.t)}</i></span></a></li>`).join('')||'<li class="rang"><span class="vide-msg">Aucun relevé dans cette classe pour l’instant.</span></li>';
 
   const der=D.paires.map((p,i)=>{const l=D.releves.filter(x=>x.c===C&&x.a===p[0]&&x.r===p[1]&&x.p>0).sort((a,b)=>b.t-a.t)[0];return{p,i,l}}),
     ok=der.filter(x=>x.l).sort((a,b)=>a.l.p-b.l.p),non=der.length-ok.length,ref=der[0].l;
   $('d-sous').textContent=`${C==='biz'?'Business':'Économie'} · ${ok.length} date${ok.length>1?'s':''} vérifiée${ok.length>1?'s':''} sur ${der.length}.${non?' Les autres arrivent au fil des jours.':''}`;
-  $('dates').innerHTML=ok.map((x,k)=>{const e=ref?x.l.p-ref.p:0;return`<li><a class="rang${k===0&&ok.length>1?' top':''}" href="${esc(lien(x.l.l))}"><span><b>${sem(x.p[0])} → ${sem(x.p[1])}</b><i>${esc(x.l.cie)} · ${esca(x.l.e)}</i></span><span class="val">${rs(x.l.p)}<i>${x.i===0?'tes dates':!ref?'':e===0?'même prix':(e<0?'− ':'+ ')+rs(Math.abs(e))}</i></span></a></li>`}).join('')||'<li class="rang"><span class="vide-msg">Les premières dates arrivent dans quelques heures.</span></li>';
+  $('dates').innerHTML=ok.map((x,k)=>{const e=ref?x.l.p-ref.p:0;return`<li><a class="rang${k===0&&ok.length>1?' top':''}" href="${esc(lien(x.l.l))}"><span><b>${sem(x.p[0])} → ${sem(x.p[1])}</b><i>${esc(x.l.cie)} · ${esca(x.l.e)}</i>${afl(x.l)}</span><span class="val">${rs(x.l.p)}<i>${x.i===0?'tes dates':!ref?'':e===0?'même prix':(e<0?'− ':'+ ')+rs(Math.abs(e))}</i></span></a></li>`}).join('')||'<li class="rang"><span class="vide-msg">Les premières dates arrivent dans quelques heures.</span></li>';
 
   const al=D.alertes.slice().sort((a,b)=>b.t-a.t).slice(0,30);
   $('a-sous').textContent=al.length?`Chaque alerte part en notification et par e-mail.`:`Rien d’exceptionnel pour l’instant. Dès que ça vaut le coup, tu reçois une notification et un e-mail.`;
