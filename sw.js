@@ -11,7 +11,7 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
     clearTimeout(m); if (j.ok) n = j.r;
   } catch (x) { /* pas de réseau : message court */ }
   // iPhone : une notification doit toujours s'afficher, sinon Apple coupe l'abonnement.
-  await self.registration.showNotification(n ? n.titre : 'Bon prix Rio–Paris !', { body: n ? n.texte : 'Ouvre l’app pour voir l’alerte.', icon: 'icone-180.png', tag: 'rio-paris' });
+  await self.registration.showNotification(n ? n.titre : 'Bon prix Rio–Paris !', { body: n ? n.texte : 'Ouvre l’app pour voir l’alerte.', icon: 'icone-180.png', tag: n ? n.titre : 'rio-paris' });
 })()));
 
 self.addEventListener('notificationclick', (e) => {

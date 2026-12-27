@@ -154,6 +154,8 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;st
   <section><h2>M'alerter sous…</h2><div class="carte">
     <div class="champ"><label for="r-eco">Économie <output id="o-eco"></output></label><input type="range" id="r-eco" min="2500" max="9000" step="100"></div>
     <div class="champ"><label for="r-biz">Business <output id="o-biz"></output></label><input type="range" id="r-biz" min="5000" max="25000" step="250"></div>
+    <div class="champ"><button class="inter" role="switch" id="r-afoui"><span>Direct Air France<i>Sans escale, en Économie</i></span></button>
+      <div id="r-afz" style="margin-top:12px"><label for="r-af">Sous <output id="o-af"></output></label><input type="range" id="r-af" min="4000" max="9000" step="100"></div></div>
   </div></section>
   <section><h2>Mon voyage</h2><div class="carte">
     <div class="deux"><div><label class="lib" for="r-aller">Aller</label><input type="date" id="r-aller"></div><div><label class="lib" for="r-retour">Retour</label><input type="date" id="r-retour"></div></div>
@@ -230,7 +232,7 @@ function dessine(){
   const al=D.alertes.slice().sort((a,b)=>b.t-a.t).slice(0,30);
   $('a-sous').textContent=al.length?`Chaque alerte part en notification et par e-mail.`:`Rien d’exceptionnel pour l’instant. Dès que ça vaut le coup, tu reçois une notification et un e-mail.`;
   $('alertes').parentElement.hidden=!al.length;
-  $('alertes').innerHTML=al.map(x=>`<li><a class="rang" href="${esc(lien(x.l))}"><span><b>${jj(x.a)} → ${jj(x.r)} · ${x.c==='biz'?'Business':'Éco'}</b><i>${esc(x.pq)}</i></span><span class="val">${rs(x.p)}<i>${quand(x.t)}</i></span></a></li>`).join('');
+  $('alertes').innerHTML=al.map(x=>`<li><a class="rang" href="${esc(lien(x.l))}"><span><b>${jj(x.a)} → ${jj(x.r)} · ${x.c==='biz'?'Business':x.c==='af'?'Air France direct':'Éco'}</b><i>${esc(x.pq)}</i></span><span class="val">${rs(x.p)}<i>${quand(x.t)}</i></span></a></li>`).join('');
 }
 
 function courbe(l,s){
@@ -254,8 +256,9 @@ function courbe(l,s){
 }
 
 function reglages(){
-  R={souplesse:D.souplesse,escales:D.escales,pax:D.pax,actif:D.marche};
-  for(const k of['eco','biz']){const i=$('r-'+k);if(D.seuil[k]>+i.max)i.max=D.seuil[k];if(D.seuil[k]<+i.min)i.min=D.seuil[k];i.value=D.seuil[k];$('o-'+k).textContent=rs(i.value)}
+  R={souplesse:D.souplesse,escales:D.escales,pax:D.pax,actif:D.marche,afoui:D.seuilAF!==0};
+  D.seuil.af=D.seuilAF||6000;
+  for(const k of['eco','biz','af']){const i=$('r-'+k);if(D.seuil[k]>+i.max)i.max=D.seuil[k];if(D.seuil[k]<+i.min)i.min=D.seuil[k];i.value=D.seuil[k];$('o-'+k).textContent=rs(i.value)}
   $('r-aller').value=D.aller;$('r-retour').value=D.retour;puces();
   pushEtat();
   $('r-sous').textContent=`${D.reste} vérifications gratuites encore disponibles ce mois-ci.`;
@@ -263,6 +266,7 @@ function reglages(){
 function puces(){
   document.querySelectorAll('.puces').forEach(p=>p.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.v===''?null:+b.dataset.v)===R[p.dataset.r])));
   $('r-actif').setAttribute('aria-checked',R.actif);
+  $('r-afoui').setAttribute('aria-checked',R.afoui);$('r-afz').hidden=!R.afoui;
 }
 function va(e){
   for(const k of['vol','dates','alertes','reglages'])$('e-'+k).hidden=k!==e;
@@ -273,7 +277,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>va(b.dataset.e)
 document.querySelectorAll('.classes button').forEach(b=>b.onclick=()=>{C=b.dataset.c;dessine()});
 document.querySelectorAll('.puces').forEach(p=>p.onclick=e=>{const b=e.target.closest('button');if(b){R[p.dataset.r]=b.dataset.v===''?null:+b.dataset.v;puces()}});
 $('r-actif').onclick=()=>{R.actif=!R.actif;puces()};
-for(const k of['eco','biz'])$('r-'+k).oninput=e=>$('o-'+k).textContent=rs(e.target.value);
+$('r-afoui').onclick=()=>{R.afoui=!R.afoui;puces()};
+for(const k of['eco','biz','af'])$('r-'+k).oninput=e=>$('o-'+k).textContent=rs(e.target.value);
 
 $('verifier').onclick=async()=>{
   if(occupe)return;occupe=true;const b=$('verifier'),c=C;b.disabled=true;b.textContent='Recherche…';
@@ -283,7 +288,7 @@ $('verifier').onclick=async()=>{
 };
 $('r-ok').onclick=async()=>{
   const b=$('r-ok');b.disabled=true;b.textContent='Enregistrement…';
-  try{D=await serveur('reglages',{...R,eco:$('r-eco').value,biz:$('r-biz').value,aller:$('r-aller').value,retour:$('r-retour').value});dessine();reglages();toast('Réglages enregistrés.')}
+  try{D=await serveur('reglages',{...R,eco:$('r-eco').value,biz:$('r-biz').value,af:R.afoui?$('r-af').value:0,aller:$('r-aller').value,retour:$('r-retour').value});dessine();reglages();toast('Réglages enregistrés.')}
   catch(e){toast(String(e.message||e).replace(/^\w*Error: /,''))}
   b.disabled=false;b.textContent='Enregistrer';
 };
